@@ -37,7 +37,6 @@ fi
 cd $RESOURCE_DIR
 for file in *; do
     if [ -f $file ] && [ "$file" != "book_links.txt" ]; then
-        echo "Inflating $file"
         $INFLATE_SCRIPT $file $INFLATE_SIZE 2>/dev/null
         mv "$INFLATE_SIZE-$file" "$file"
     fi
@@ -46,7 +45,6 @@ done
 cd $RESOURCE_DIR/pg
 for file in *; do
     if [ -f $file ]; then
-        echo "Inflating $file"
         $INFLATE_SCRIPT $file $INFLATE_SIZE 2>/dev/null
         mv "$INFLATE_SIZE-$file" "$file"
     fi

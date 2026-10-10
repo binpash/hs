@@ -17,26 +17,20 @@ def convert_to_bytes(size_str):
         return int(size_str)  # If no unit, assume it's in bytes
 
 def inflate_file(input_file, target_size_str):
-    """Inflate the input file to the target size in memory and write it to disk."""
+    """Inflate the input file to the target size in memory and write it to disk.
+    Returns the output file's name, marked when the input was only copied."""
     target_size_bytes = convert_to_bytes(target_size_str)
-
-    # Check if input file exists
-    if not os.path.isfile(input_file):
-        print(f"Error: Input file '{input_file}' not found.")
-        return
 
     # Read the content of the input file
     with open(input_file, 'rb') as f:
         content = f.read()
     input_size = len(content)
 
-    # Check if target size is smaller than input file size
+    # If the target size is not larger than the input, copy the file instead
+    output_file = f"{target_size_str}-{os.path.basename(input_file)}"
     if target_size_bytes <= input_size:
-        output_file = f"{target_size_str}-{os.path.basename(input_file)}"
         shutil.copy(input_file, output_file)
-        print(f"Warning: Target size {target_size_str} is smaller than or equal to input file size. "
-              f"Copied the file to {output_file} instead.")
-        return
+        return f"{output_file} (copied: input is already >= {target_size_str})"
 
     # Duplicate content in memory to reach the target size
     while len(content) * 2 <= target_size_bytes:
@@ -48,11 +42,9 @@ def inflate_file(input_file, target_size_str):
         content += content[:remaining_bytes]
 
     # Write the inflated content to a new file
-    output_file = f"{target_size_str}-{os.path.basename(input_file)}"
     with open(output_file, 'wb') as f:
         f.write(content)
-
-    print(f"{input_file} inflated successfully to {target_size_str} as {output_file}.")
+    return output_file
 
 if __name__ == "__main__":
     # Check if enough arguments are provided
@@ -63,5 +55,10 @@ if __name__ == "__main__":
     input_file = sys.argv[1]
     target_sizes = sys.argv[2:]
 
-    for target_size in target_sizes:
-        inflate_file(input_file, target_size)
+    if not os.path.isfile(input_file):
+        print(f"Error: Input file '{input_file}' not found.", file=sys.stderr)
+        sys.exit(1)
+
+    # One line per input: every size it was inflated to, by output name
+    outputs = [inflate_file(input_file, size) for size in target_sizes]
+    print(f"{input_file} -> {', '.join(outputs)}")

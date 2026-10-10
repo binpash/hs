@@ -2,7 +2,7 @@
 
 SPEC_TOP="$(git rev-parse --show-toplevel)"
 RESOURCE_DIR="${SPEC_TOP}/report/resources/nlp100x/"
-INFLATE_SCRIPT="python3 ${SPEC_TOP}/report/util/inflate_x.py" # Inflate x times
+INFLATE_SCRIPT="python3 ${SPEC_TOP}/report/util/inflate.py times"
 INFLATE_SIZE="100"
 
 mkdir -p $RESOURCE_DIR

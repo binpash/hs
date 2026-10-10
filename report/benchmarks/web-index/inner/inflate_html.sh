@@ -13,5 +13,5 @@ if [ -d "$dst" ]; then
     exit 0
 fi
 rm -rf "$dst.partial"
-python3 "$BENCH_TOP/report/util/inflate_tree.py" "$src" "$dst.partial" 1M --glob '*.html'
+python3 "$BENCH_TOP/report/util/inflate.py" tree "$src" "$dst.partial" 1M --glob '*.html'
 mv "$dst.partial" "$dst"

@@ -24,20 +24,27 @@ fetch_data_range() {
 
 
 
-  # Download the tar file
-  echo "Downloading tar file from $tar_url..."
-  $fetch -o "$tar_file" "$tar_url"
-
-  # Check if the download was successful
-  if [ ! -f "$tar_file" ]; then
-    echo "Error: Failed to download $tar_url"
-    return 1
+  # Each decade is extracted once: the marker is written only after a
+  # complete extraction, and the tar (up to 31 GB) is deleted then, so a
+  # rerun neither downloads nor extracts it again. An interrupted download is
+  # resumed from the .partial file.
+  local done_marker="$download_dir/.NOAA_${start_year}_${end_year}.done"
+  if [ -e "$done_marker" ]; then
+    echo "Range $start_year to $end_year already extracted, skipping."
+    return 0
   fi
 
-  echo "Download completed for range $start_year to $end_year. Extracting files..."
+  echo "Downloading tar file from $tar_url..."
+  if ! $fetch -o "$tar_file.partial" "$tar_url"; then
+    echo "Error: Failed to download $tar_url" >&2
+    return 1
+  fi
+  mv "$tar_file.partial" "$tar_file"
 
-  # Extract the tar file
-  tar -xf "$tar_file" -C "$download_dir"
+  echo "Download completed for range $start_year to $end_year. Extracting files..."
+  tar -xf "$tar_file" -C "$download_dir" || return 1
+  touch "$done_marker"
+  rm -f "$tar_file"
   echo "Extraction completed for range $start_year to $end_year."
 }
 
@@ -51,5 +58,5 @@ ranges="$*"
 
 echo "Downloading max_temp datasets: $ranges"
 for range in $ranges; do
-  fetch_data_range "${range%_*}" "${range#*_}"
+  fetch_data_range "${range%_*}" "${range#*_}" || exit 1
 done

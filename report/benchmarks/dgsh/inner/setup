@@ -20,40 +20,46 @@ mkdir -p "$download_dir"
 
 cd "$download_dir"
 
+fetch_one="$PASH_SPEC_TOP/report/util/fetch_one.sh"
+
+# Everything is created once: downloads go through fetch_one.sh (skipped when
+# present, renamed into place when complete), inflate.py skips the sizes that
+# already exist, and the clones and the FFmpeg build go through .partial names.
 echo "Downloading dgsh datasets..."
 
 # 17
 if [[ ! -f "goods_classification.csv" ]]; then
-    wget -q --show-progress --progress=bar:force:noscroll -nc -O "trade.zip"  https://www.stats.govt.nz/assets/Uploads/International-trade/International-trade-December-2020-quarter/Download-data/international-trade-december-2020-quarter-csv.zip
-    unzip -j "trade.zip"
-    rm -rf "trade.zip"
-    $inflate goods_classification.csv 100M 1G  # 10G
-    $inflate_x goods_classification.csv 10 100 1000  # 10000
-
+    "$fetch_one" https://www.stats.govt.nz/assets/Uploads/International-trade/International-trade-December-2020-quarter/Download-data/international-trade-december-2020-quarter-csv.zip trade.zip
+    rm -rf trade.partial
+    unzip -q -j trade.zip -d trade.partial
+    # goods_classification.csv last: its presence means the rest are there.
+    find trade.partial -type f ! -name goods_classification.csv -exec mv {} . \;
+    mv trade.partial/goods_classification.csv .
+    rm -rf trade.partial trade.zip
 fi
+$inflate goods_classification.csv 100M 1G  # 10G
+$inflate_x goods_classification.csv 10 100 1000  # 10000
 
 # Inputs for #5, #6, #8
-if [[ ! -f pg100.txt ]]; then
-    wget -q --show-progress --progress=bar:force:noscroll -nc https://www.gutenberg.org/cache/epub/100/pg100.txt
-    $inflate pg100.txt 100M 1G  # 10G
-    $inflate_x pg100.txt 10 100 1000  # 10000
-fi
+"$fetch_one" https://www.gutenberg.org/cache/epub/100/pg100.txt pg100.txt
+$inflate pg100.txt 100M 1G  # 10G
+$inflate_x pg100.txt 10 100 1000  # 10000
 
 # Inputs for #7
-if [[ ! -f weblog.log ]]; then
-    wget -q --show-progress --progress=bar:force:noscroll -nc -O weblog.log https://raw.githubusercontent.com/elastic/examples/master/Common%20Data%20Formats/apache_logs/apache_logs
-    $inflate weblog.log 100M 1G  # 10G
-    $inflate_x weblog.log 10 100 1000  # 10000
-fi
+"$fetch_one" 'https://raw.githubusercontent.com/elastic/examples/master/Common%20Data%20Formats/apache_logs/apache_logs' weblog.log
+$inflate weblog.log 100M 1G  # 10G
+$inflate_x weblog.log 10 100 1000  # 10000
 
 
 # Inputs for #2, #3
-if [[ ! -d overcommitted ]]; then
-    git clone https://github.com/kelsny/overcommitted
-fi
-if [[ ! -d FFmpeg ]]; then
-    git clone https://github.com/FFmpeg/FFmpeg.git
-fi
+clone_once() {  # url dir
+    [[ -d "$2" ]] && return
+    rm -rf "$2.partial"
+    git clone -q "$1" "$2.partial"
+    mv "$2.partial" "$2"
+}
+clone_once https://github.com/kelsny/overcommitted overcommitted
+clone_once https://github.com/FFmpeg/FFmpeg.git FFmpeg
 # The scripts read a *built* FFmpeg tree. Build it once, here, into the host
 # copy; the libraries configure needs are in the hs/dgsh image, which is where
 # ./setup runs this.

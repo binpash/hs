@@ -1,23 +1,26 @@
 #!/usr/bin/env python3
 """Make benchmark inputs bigger by repeating their content.
 
-    inflate.py size  FILE SIZE [SIZE ...] [-i]
-    inflate.py times FILE N [N ...] [-i]
-    inflate.py tree  SRC DST SIZE [--glob '*.html'] [--jobs N]
+    inflate.py size  FILE SIZE [SIZE ...] [-o OUT]
+    inflate.py times FILE N [N ...] [-o OUT]
+    inflate.py tree  SRC DST (--size SIZE | --times N) [--glob '*.html'] [--jobs N]
 
 size   Repeat FILE's content (doubling, then topping up) until it is exactly
        SIZE bytes; SIZE takes K/M/G suffixes. Writes SIZE-<name> in the
-       current directory for each SIZE. A FILE already at least SIZE is copied
-       as it is.
+       current directory for each SIZE, or OUT (one SIZE only). A FILE
+       already at least SIZE is copied as it is.
 times  Repeat FILE's content N times. Writes Nx-<name> in the current
-       directory for each N.
-tree   Mirror SRC to DST, inflating every file matching --glob to SIZE as
-       `size` does and copying the rest unchanged; one process per core.
+       directory for each N, or OUT (one N only).
+tree   Mirror SRC to DST, inflating every file matching --glob as `size` or
+       `times` does and copying the rest unchanged; one process per core.
 
--i replaces FILE itself instead (one SIZE or N only).
+Everything is created once: an output that already exists is left alone,
+and each output is written under a .partial name and renamed when complete,
+so an interrupted setup never leaves a truncated input behind. Inputs are
+never modified.
 
-Prints one line per input, naming everything it wrote; errors go to stderr
-with exit status 1. The setups call this from inside their hs/<suite> image
+Prints one line per input, naming everything it wrote or found already
+there; errors go to stderr with exit status 1. The setups call this from inside their hs/<suite> image
 (report/setup_base mounts this directory over the image's copy, so it is
 always the checkout's version) or, with --local, from the checkout.
 """
@@ -79,79 +82,111 @@ def repeated_to(content, target):
 
 
 def write(path, data):
-    with open(path, "wb") as f:
+    """Write path atomically: under a .partial name, renamed when complete."""
+    partial = f"{path}.partial"
+    with open(partial, "wb") as f:
         f.write(data)
+    os.replace(partial, path)
 
 
-def inflate_size(path, sizes, inplace=False):
-    """Inflate path to each size; returns a description of what was written."""
-    targets = [(s, to_bytes(s)) for s in sizes]
-    if inplace and len(targets) != 1:
-        raise InflateError("-i takes exactly one size")
+def copy(src, path):
+    partial = f"{path}.partial"
+    shutil.copyfile(src, partial)
+    os.replace(partial, path)
+
+
+def inflate_size(path, sizes, out=None):
+    """Inflate path to each size; returns a description of each output."""
+    targets = [(size, to_bytes(size)) for size in sizes]
+    if out is not None and len(targets) != 1:
+        raise InflateError("-o takes exactly one size")
     content = read_input(path)
-    if inplace:
-        size, target = targets[0]
-        if len(content) >= target:
-            return [f"unchanged (already >= {size})"]
-        write(path, repeated_to(content, target))
-        return [f"{size} in place"]
     written = []
     for size, target in targets:
-        out = f"{size}-{os.path.basename(path)}"
-        if len(content) >= target:
-            shutil.copyfile(path, out)
-            written.append(f"{out} (copied: already >= {size})")
+        dst = out or f"{size}-{os.path.basename(path)}"
+        if os.path.exists(dst):
+            written.append(f"{dst} (already there)")
+        elif len(content) >= target:
+            copy(path, dst)
+            written.append(f"{dst} (copied: already >= {size})")
         else:
-            write(out, repeated_to(content, target))
-            written.append(out)
+            write(dst, repeated_to(content, target))
+            written.append(dst)
     return written
 
 
-def inflate_times(path, counts, inplace=False):
-    """Repeat path's content each count times; returns what was written."""
+def inflate_times(path, counts, out=None):
+    """Repeat path's content each count times; returns each output."""
     counts = [to_count(n) for n in counts]
-    if inplace and len(counts) != 1:
-        raise InflateError("-i takes exactly one count")
+    if out is not None and len(counts) != 1:
+        raise InflateError("-o takes exactly one count")
     content = read_input(path)
-    if inplace:
-        write(path, content * counts[0])
-        return [f"{counts[0]}x in place"]
     written = []
     for n in counts:
-        out = f"{n}x-{os.path.basename(path)}"
-        write(out, content * n)
-        written.append(out)
+        dst = out or f"{n}x-{os.path.basename(path)}"
+        if os.path.exists(dst):
+            written.append(f"{dst} (already there)")
+        else:
+            write(dst, content * n)
+            written.append(dst)
     return written
 
 
 def _tree_job(job):
-    src, dst, target = job
+    src, dst, grow = job
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    if target is None:
+    if grow is None:
         shutil.copyfile(src, dst)
         return 0
     with open(src, "rb") as f:
         content = f.read()
-    # An empty file has nothing to repeat: it stays empty.
-    write(dst, repeated_to(content, target) if content else content)
+    with open(dst, "wb") as f:
+        f.write(grow(content))
     return 1
 
 
-def inflate_tree(src, dst, size, glob="*.html", jobs=None):
-    """Mirror src to dst, inflating files matching glob to size."""
-    target = to_bytes(size)
+class _ToSize:
+    def __init__(self, target):
+        self.target = target
+
+    def __call__(self, content):
+        # An empty file has nothing to repeat: it stays empty.
+        return repeated_to(content, self.target) if content else content
+
+
+class _Times:
+    def __init__(self, n):
+        self.n = n
+
+    def __call__(self, content):
+        return content * self.n
+
+
+def inflate_tree(src, dst, size=None, times=None, glob="*.html", jobs=None):
+    """Mirror src to dst, inflating files matching glob to size or times
+    over. dst is built as dst.partial and renamed when complete."""
+    if (size is None) == (times is None):
+        raise InflateError("tree takes exactly one of --size and --times")
+    grow, how = ((_ToSize(to_bytes(size)), f"to {size}") if size is not None
+                 else (_Times(to_count(times)), f"{times}x"))
     if not os.path.isdir(src):
         raise InflateError(f"input directory '{src}' not found")
+    if os.path.exists(dst):
+        return [f"{dst} (already there)"]
+    partial = f"{dst.rstrip('/')}.partial"
+    shutil.rmtree(partial, ignore_errors=True)
     work = []
     for root, _, files in os.walk(src):
         rel = os.path.relpath(root, src)
         for name in files:
             work.append((os.path.join(root, name),
-                         os.path.normpath(os.path.join(dst, rel, name)),
-                         target if fnmatch.fnmatch(name, glob) else None))
+                         os.path.normpath(os.path.join(partial, rel, name)),
+                         grow if fnmatch.fnmatch(name, glob) else None))
+    os.makedirs(partial)
     with ProcessPoolExecutor(jobs or os.cpu_count()) as pool:
         n = sum(pool.map(_tree_job, work, chunksize=64))
-    return [f"{dst} ({n} files inflated to {size}, {len(work) - n} copied as-is)"]
+    os.replace(partial, dst)
+    return [f"{dst} ({n} files inflated {how}, {len(work) - n} copied as-is)"]
 
 
 def main():
@@ -161,22 +196,24 @@ def main():
         p = sub.add_parser(mode)
         p.add_argument("file")
         p.add_argument("amounts", nargs="+", metavar=what)
-        p.add_argument("-i", dest="inplace", action="store_true", help="replace FILE itself")
+        p.add_argument("-o", dest="out", metavar="OUT", help="write OUT (one amount only)")
     p = sub.add_parser("tree")
     p.add_argument("src")
     p.add_argument("dst")
-    p.add_argument("size")
+    how = p.add_mutually_exclusive_group(required=True)
+    how.add_argument("--size")
+    how.add_argument("--times")
     p.add_argument("--glob", default="*.html")
     p.add_argument("--jobs", type=int)
     a = ap.parse_args()
 
     try:
         if a.mode == "size":
-            name, written = a.file, inflate_size(a.file, a.amounts, a.inplace)
+            name, written = a.file, inflate_size(a.file, a.amounts, a.out)
         elif a.mode == "times":
-            name, written = a.file, inflate_times(a.file, a.amounts, a.inplace)
+            name, written = a.file, inflate_times(a.file, a.amounts, a.out)
         else:
-            name, written = a.src, inflate_tree(a.src, a.dst, a.size, a.glob, a.jobs)
+            name, written = a.src, inflate_tree(a.src, a.dst, a.size, a.times, a.glob, a.jobs)
     except (InflateError, OSError) as e:
         print(f"inflate.py: {e}", file=sys.stderr)
         return 1

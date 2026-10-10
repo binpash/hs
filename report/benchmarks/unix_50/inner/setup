@@ -20,7 +20,7 @@ inputs=(
 
 echo "Preparing unix_50 datasets..."
 
-inflate="python3 $PASH_SPEC_TOP/report/util/inflate.py"
+inflate="python3 $PASH_SPEC_TOP/report/util/inflate.py size"
 
 echo "Downloading unix_50 datasets..."
 # Fetch the 20 inputs the benchmark reads, concurrently. The old recursive

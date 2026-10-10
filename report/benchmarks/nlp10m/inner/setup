@@ -2,7 +2,7 @@
 
 SPEC_TOP="$(git rev-parse --show-toplevel)"
 RESOURCE_DIR="${SPEC_TOP}/report/resources/nlp10m/"
-INFLATE_SCRIPT="python3 ${SPEC_TOP}/report/util/inflate.py"
+INFLATE_SCRIPT="python3 ${SPEC_TOP}/report/util/inflate.py size"
 INFLATE_SIZE="10M"
 
 mkdir -p $RESOURCE_DIR
@@ -36,15 +36,13 @@ fi
 cd $RESOURCE_DIR
 for file in *; do
     if [ -f $file ] && [ "$file" != "book_links.txt" ]; then
-        $INFLATE_SCRIPT $file $INFLATE_SIZE 2>/dev/null
-        mv "$INFLATE_SIZE-$file" "$file"
+        $INFLATE_SCRIPT $file $INFLATE_SIZE -i
     fi
 done
 
 cd $RESOURCE_DIR/pg
 for file in *; do
     if [ -f $file ]; then
-        $INFLATE_SCRIPT $file $INFLATE_SIZE 2>/dev/null
-        mv "$INFLATE_SIZE-$file" "$file"
+        $INFLATE_SCRIPT $file $INFLATE_SIZE -i
     fi
 done

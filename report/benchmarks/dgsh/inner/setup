@@ -6,8 +6,8 @@ export PASH_SPEC_TOP=${PASH_SPEC_TOP:-$(git rev-parse --show-toplevel --show-sup
 export PASH_TOP=${PASH_TOP:-$PASH_SPEC_TOP/deps/pash}
 export REPORT_DIR=${REPORT_DIR:-$PASH_SPEC_TOP/report}
 
-inflate="python3 $PASH_SPEC_TOP/report/util/inflate.py"
-inflate_x="python3 $PASH_SPEC_TOP/report/util/inflate_x.py"
+inflate="python3 $PASH_SPEC_TOP/report/util/inflate.py size"
+inflate_x="python3 $PASH_SPEC_TOP/report/util/inflate.py times"
 
 ## Set the size of the inflated files
 ## e.g. 1k, 100M, 1G, 10G

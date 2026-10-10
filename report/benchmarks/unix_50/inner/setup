@@ -31,7 +31,5 @@ for i in "${inputs[@]}"; do
 done | "$PASH_SPEC_TOP/report/util/fetch_parallel.sh" "$download_dir"
 
 for i in ${inputs[@]}; do
-    $inflate "$i.txt" 10M
-    $inflate "$i.txt" 100M 
-    $inflate "$i.txt" 1G 
+    $inflate "$i.txt" 10M 100M 1G
 done

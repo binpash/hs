@@ -3,8 +3,11 @@
 #
 #   fetch_parallel.sh DIR [JOBS] < urls     (one URL per line; default 16 jobs)
 #
-# Each file is saved under its basename in DIR, resumed if partially present,
-# and retried on stalls. Exists because several benchmark setups fetch dozens
+# Each file is saved under its basename in DIR, and only once: a URL whose
+# file is already in DIR is skipped without touching the network. The rest are
+# downloaded into DIR/.partial (resumed if partially there, retried on
+# stalls) and moved into DIR only when complete, so an interrupted setup never
+# leaves a truncated file behind to be mistaken for a finished one. Exists because several benchmark setups fetch dozens
 # to hundreds of small files one at a time: the per-request round trip, not
 # bandwidth, is what makes those slow, so running the requests concurrently
 # is the fix. (For a single huge file from a per-connection-throttled host,
@@ -22,16 +25,26 @@ if [ -z "$dir" ]; then
     echo "usage: fetch_parallel.sh DIR [JOBS] < urls" >&2
     exit 2
 fi
-mkdir -p "$dir"
+mkdir -p "$dir/.partial"
 urls=$(mktemp)
 trap 'rm -f "$urls"' EXIT
-cat > "$urls"
+# Keep only the URLs whose file is not in DIR yet.
+grep . | while IFS= read -r url; do
+    [ -e "$dir/${url##*/}" ] || printf '%s\n' "$url"
+done > "$urls"
 total=$(grep -c . "$urls")
+if [ "$total" -eq 0 ]; then
+    rmdir "$dir/.partial" 2>/dev/null
+    echo "  all files already in $dir"
+    exit 0
+fi
 tty=0; [ -t 1 ] && tty=1
 
 grep . "$urls" \
     | xargs -P "$jobs" -n 1 sh -c \
-        'if wget -q -c --timeout=60 --tries=5 --waitretry=5 -P "$0" "$1"; then echo ok; else echo "failed $1"; fi' "$dir" \
+        'f=${1##*/}
+         if wget -q -c --timeout=60 --tries=5 --waitretry=5 -P "$0/.partial" "$1" && mv "$0/.partial/$f" "$0/$f"
+         then echo ok; else echo "failed $1"; fi' "$dir" \
     | awk -v total="$total" -v tty="$tty" '
         $1 == "ok" { n++ }
         $1 == "failed" { bad++; printf "%sfailed: %s\n", (tty ? "\r\033[K" : ""), $2 > "/dev/stderr" }
@@ -42,4 +55,6 @@ grep . "$urls" \
                 last = int(done_ * 10 / total); printf "  fetched %d/%d files\n", n, total; fflush()
             }
         }
-        END { if (tty) print ""; exit bad > 0 }'
+        END { if (tty) print ""; exit bad > 0 }' || exit 1
+rmdir "$dir/.partial" 2>/dev/null
+exit 0

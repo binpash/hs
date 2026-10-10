@@ -16,18 +16,24 @@ cd "$download_dir"
 # lines, an order of magnitude short of the 1,310,000 the 100M input needs.
 # The same OASA bus telemetry is mirrored by the Koala suite, byte-identical
 # from the first row, and served gzipped rather than bzipped.
+#
+# Every file is created once: a step whose result exists is skipped, and each
+# result is written under a .partial name and renamed when complete.
+set -e
 if [ ! -f bus.csv ]; then
-    echo "Downloading full-size dataset..."
-    wget -q --show-progress --progress=bar:force:noscroll -O bus.csv.gz 'https://atlas.cs.brown.edu/data/covid-mts/in_full.csv.gz'
-    if [[ -f bus.csv.gz ]]; then
-        echo "Decompressing full-size dataset..."
-        gzip -dc bus.csv.gz > $download_dir/bus.csv
-    fi
+    "$PASH_SPEC_TOP/report/util/fetch_one.sh" 'https://atlas.cs.brown.edu/data/covid-mts/in_full.csv.gz' bus.csv.gz
+    echo "Decompressing full-size dataset..."
+    gzip -dc bus.csv.gz > bus.csv.partial
+    mv bus.csv.partial bus.csv
+    rm bus.csv.gz
 else
-    echo "Full-size dataset already exists."
+    echo "bus.csv already there"
 fi
 
-head -1310000 $download_dir/bus.csv > 100M-bus.csv
+if [ ! -f 100M-bus.csv ]; then
+    head -1310000 bus.csv > 100M-bus.csv.partial
+    mv 100M-bus.csv.partial 100M-bus.csv
+fi
 
 # Inflate
-$inflate_script $download_dir/bus.csv 10G
+$inflate_script bus.csv 10G

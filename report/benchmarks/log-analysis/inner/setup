@@ -80,15 +80,19 @@ mkdir -p "$download_dir/../log-analysis-small"
 mkdir -p "$download_dir/../log-analysis-medium"
 
 # copy files from the full dataset to the small dataset
+# Copied once each, through a .partial name so a copy cut short is redone.
+copy_once() {  # file dir
+    [ -e "$2/$1" ] && return
+    echo "Copying $1"
+    cp "${download_dir}/$1" "$2/$1.partial" && mv "$2/$1.partial" "$2/$1"
+}
 for file in "${files_to_copy_small[@]}"; do
-    echo "Copying $file"
-    cp "${download_dir}/$file" "${download_dir_small}/"
+    copy_once "$file" "${download_dir_small}"
 done
 
 # copy files from the full dataset to the medium dataset
 for file in "${files_to_copy_medium[@]}"; do
-    echo "Copying $file"
-    cp "${download_dir}/$file" "${download_dir_medium}/"
+    copy_once "$file" "${download_dir_medium}"
 done
 
 mkdir -p outputs

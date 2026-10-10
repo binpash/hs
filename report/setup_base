@@ -63,9 +63,10 @@ echo ">> downloading inputs into $resources_host/ using hs/$benchmark_name"
 # line. Without one (output to a file, CI) they stay line-oriented.
 tty_flag=
 [ -t 1 ] && tty_flag=-t
-# The checkout's report/util (inflate.py, fetch_parallel.sh) is mounted over
-# the image's copy: the base image is only built here when missing, so it may
-# predate the helpers this checkout's inner/setup calls.
+# The checkout's report/util (inflate.py, fetch_one.sh, fetch_parallel.sh,
+# nlp_inputs.sh) is mounted over the image's copy: the base image is only
+# built here when missing, so it may predate the helpers this checkout's
+# inner/setup calls.
 docker run --rm $tty_flag \
     -v "$resources_host:/srv/hs/report/resources" \
     -v "$report_dir/util:/srv/hs/report/util:ro" \

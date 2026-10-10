@@ -6,6 +6,8 @@ export PASH_TOP=${PASH_TOP:-$PASH_SPEC_TOP/deps/pash}
 export REPORT_DIR=${REPORT_DIR:-$PASH_SPEC_TOP/report}
 
 inflate="python3 $PASH_SPEC_TOP/report/util/inflate.py size"
+# Each input is inflated to $inflate_size under the name the scripts read,
+# from the download kept as orig-<name>; inflate.py skips existing outputs.
 
 inflate_size=${inflate_size:-1G}
 
@@ -21,7 +23,8 @@ echo "Downloading dgsh datasets..."
 if [[ ! -f "dblp.xml" ]]; then
     wget --no-check-certificate -nc https://atlas.cs.brown.edu/data/dblp/dblp.xml.gz
     gunzip dblp.xml.gz
-    $inflate dblp.xml $inflate_size -i
+    mv dblp.xml orig-dblp.xml
+    $inflate orig-dblp.xml $inflate_size -o dblp.xml
 fi
 
 # 17
@@ -29,19 +32,22 @@ if [[ ! -f "goods_classification.csv" ]]; then
     wget -nc -O "trade.zip"  https://www.stats.govt.nz/assets/Uploads/International-trade/International-trade-December-2020-quarter/Download-data/international-trade-december-2020-quarter-csv.zip
     unzip -j "trade.zip"
     rm -rf "trade.zip"
-    $inflate goods_classification.csv $inflate_size -i
+    mv goods_classification.csv orig-goods_classification.csv
+    $inflate orig-goods_classification.csv $inflate_size -o goods_classification.csv
 fi
 
 # Inputs for #5, #6, #8
 if [[ ! -f pg100.txt ]]; then
     wget -nc https://www.gutenberg.org/cache/epub/100/pg100.txt
-    $inflate pg100.txt $inflate_size -i
+    mv pg100.txt orig-pg100.txt
+    $inflate orig-pg100.txt $inflate_size -o pg100.txt
 fi
 
 # Inputs for #7
 if [[ ! -f weblog.log ]]; then
     wget -nc -O weblog.log https://raw.githubusercontent.com/elastic/examples/master/Common%20Data%20Formats/apache_logs/apache_logs
-    $inflate weblog.log $inflate_size -i
+    mv weblog.log orig-weblog.log
+    $inflate orig-weblog.log $inflate_size -o weblog.log
 fi
 
 

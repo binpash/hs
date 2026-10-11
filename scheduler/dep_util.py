@@ -33,10 +33,16 @@ def should_filter(path: str) -> bool:
             or any(path.startswith(p) for p in FILTER_PREFIXES)
             or any(s in path for s in FILTER_SUBSTRINGS))
 
-def read_missed(trace_file: str) -> int:
-    """Read the missed-event count written by fstrace at process exit."""
+def read_missed(trace_file: str) -> "int | None":
+    """Read the missed-event count fstrace writes when it exits normally.
+
+    None when there is no readable count — the file is missing or empty
+    (fstrace creates it at startup and writes the count only at the end):
+    fstrace failed to start (it then kills the command before it runs) or was
+    killed before finishing. The trace of such an execution is not complete,
+    so callers must not trust it — never read a missing count as 0."""
     try:
         with open(trace_file + '.missed') as f:
             return int(f.read().strip())
-    except (FileNotFoundError, ValueError):
-        return 0
+    except (OSError, ValueError):
+        return None

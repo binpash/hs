@@ -474,8 +474,21 @@ class PartialProgramOrder:
         # them in finalize_rwset completes the rw-sets before any conflict
         # check below.
         node.finalize_rwset()
+        # None: fstrace did not finish, so this execution's trace is not
+        # complete and the command may not have run at all.
+        missed = node.read_missed()
         if node.is_executing():
-            missed = node.commit_frontier_execution()
+            if missed is None:
+                # Nothing from this execution can be committed. Run the
+                # command unsafe instead (the shell runs it directly, as the
+                # frontier, so no trace is needed for its own result), and
+                # drop speculation, which assumed this execution's effects.
+                util.debug_log(f"{concrete_node_id} frontier has no missed-event count (fstrace did not finish) — discarding it, running it unsafe and resetting speculation")
+                node.reset_to_ready()
+                node.transition_from_ready_to_unsafe()
+                self.reset_speculation()
+                return
+            node.commit_frontier_execution()
             self.current_loop_list = node.loop_list_context
             self.adjust_to_be_resolved_dict()
             if missed > 0:
@@ -487,14 +500,21 @@ class PartialProgramOrder:
                 # otherwise it stays in ready state and waits to be scheduled by the scheduler
                 if has_pending_wait:
                     node.start_executing(current_env)
-            else:
-                had_missed = node.finish_spec_execution()
-                if had_missed:
-                    util.debug_log(f"{concrete_node_id} spec missed trace events — resetting speculation and moving to frontier")
-                    self.reset_speculation()
-                    node.reset_to_ready(loop_list_context=self.current_loop_list)
+            elif missed is None or missed > 0:
+                why = "has no missed-event count (fstrace did not finish)" if missed is None else f"missed {missed} trace events"
+                util.debug_log(f"{concrete_node_id} spec {why} — discarding it and resetting speculation")
+                # Reset this node before the rest: it is in spec_exec_order,
+                # so reset_speculation would reset it first and a second
+                # reset_to_ready would then fail its state assertion.
+                node.reset_to_ready(loop_list_context=self.current_loop_list)
+                self.reset_speculation()
+                # Run it again now if the shell is waiting for it; otherwise
+                # it is run when its wait arrives.
+                if has_pending_wait:
                     node.start_executing(current_env)
-                elif has_pending_wait:
+            else:
+                node.finish_spec_execution()
+                if has_pending_wait:
                     self.current_loop_list = node.loop_list_context
                     node.commit_speculated()
                     util.good_log(f"{concrete_node_id} speculation committed")

@@ -853,11 +853,16 @@ class ConcreteNode:
         self.exec_result = ExecResult(self.exec_ctxt.process.returncode, self.exec_ctxt.process.pid)
         return self.exec_result.exit_code == 137, self.runtime_finished()
 
-    def commit_frontier_execution(self) -> int:
-        """Commit the frontier node and return the missed-event count from fstrace."""
+    def read_missed(self) -> "int | None":
+        """fstrace's missed-event count for this execution; None when fstrace
+        did not finish (see dep_util.read_missed)."""
+        self._join_reader_threads()
+        return dep_util.read_missed(self.exec_ctxt.trace_file)
+
+    def commit_frontier_execution(self):
+        """Commit the frontier node."""
         assert self.state == NodeState.EXECUTING
         self._join_reader_threads()
-        missed = dep_util.read_missed(self.exec_ctxt.trace_file)
         self.update_loop_list_context()
         util.overhead_log(f"COMMIT|{self.cnid}")
         executor.commit_workspace(self.exec_ctxt.sandbox_dir)
@@ -867,18 +872,15 @@ class ConcreteNode:
         self.fixup_fds()
         self.state = NodeState.COMMITTED
         self.trace_state()
-        return missed
 
-    def finish_spec_execution(self) -> bool:
-        """Join reader threads and return True if fstrace missed events."""
+    def finish_spec_execution(self):
+        """Join reader threads and mark the node speculated."""
         assert self.state == NodeState.SPEC_EXECUTING
         self.update_loop_list_context()
         self._join_reader_threads()
-        missed = dep_util.read_missed(self.exec_ctxt.trace_file)
         self.fixup_fds()
         self.state = NodeState.SPECULATED
         self.trace_state()
-        return missed > 0
 
     def commit_speculated(self):
         assert self.state == NodeState.SPECULATED

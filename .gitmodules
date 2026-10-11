@@ -5,4 +5,4 @@
 [submodule "deps/fstrace"]
     path = deps/fstrace
     url = https://github.com/binpash/fstrace.git
-    branch = rust
+    branch = daemon

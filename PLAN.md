@@ -26,17 +26,41 @@
 
 ## Status (2026-10-11)
 
-Phase 0:
-- hs (better-benchmarks, uncommitted; strace-baseline, committed): a missing
-  or empty `.missed` file, or a count above 0, means an incomplete trace. An
-  incomplete frontier command is discarded and run unsafe; an incomplete
-  speculative command is discarded and speculation reset. strace-baseline
-  treats a missing strace output file the same way.
-- fstrace (branch `phase0-counting`, not merged into `rust`): global
-  `lost_events` counter, counting at every silent-drop site, and the tracee is
-  killed if fstrace fails before releasing it.
-- Finding: counting exposes real losses. Reading a path at sys_enter fails with
-  EFAULT (page not yet faulted in) about once per command, e.g. `git clone`
-  misses 7 and `find /` misses 1, so fstrace's test-find and test-repoclone
-  now fail. Until that is fixed, hs would reset speculation after almost every
-  command, so `phase0-counting` stays unmerged.
+**Phase 0: done.** Phases 1–5 not started.
+
+- hs (better-benchmarks ca11610, merged here; strace-baseline ec5422a): a
+  missing or empty `.missed` file means fstrace did not finish. Such a
+  frontier command is discarded and run unsafe, and speculation is reset; such
+  a speculative command is discarded and run again. A count above 0 resets
+  speculation (frontier) or discards the run (speculative). strace-baseline
+  treats a missing strace output file the same way, and has the `has_fs_deps`
+  fix (e1eeb5b).
+- fstrace (`rust` 7029435..b537aac, submodule pointer here and in
+  better-benchmarks):
+  - Every event that cannot be recorded is counted; a tracee is killed if
+    fstrace fails before releasing it.
+  - Counting exposed real losses: a path not yet resident in memory cannot be
+    read at sys_enter (EFAULT), about one event per command, silently dropped
+    before. Such an entry is now deferred and written at sys_exit, or for a
+    successful execve at sched_process_exec from `bprm->filename`. `git clone`
+    7 → 0 missed, `find /` 1 → 0; this also restored `statfs
+    /sys/fs/selinux`, which every libselinux program does.
+  - Path-based xattr calls are traced, as strace's `%file` does: `ls -latr`
+    now gives the same 80 path syscalls as `strace --trace=fork,clone,%file`.
+  - `lost_events` is per tracer. As one global counter charged to every
+    running tracer, it turned the events of killed speculative commands
+    (their processes outlive their tracer by a few ms; ~6,400 events in
+    wicked_cool_shell_scripts/40) into misses for the frontier: a reset loop.
+- Sample (100echos, nlp/1_1, wicked 27/40/42/48): all PASS. One speculative
+  run in nlp/1_1 missed 1 event (an unreadable path even after the retry) and
+  was re-run.
+
+Known gaps, not part of phase 0:
+- fstrace's correctness harness fails on formatting differences against
+  strace output, not on missing events.
+- fd-based metadata writes (`fchmod`, `fchown`, `ftruncate`, `f*xattr`) are
+  not traced (strace's `%file` does not include them either).
+
+For phases 1 and 3: lost events are now per tracer and become per slot; and
+commands whose processes outlive their tracer are routine, so the slot
+generation number in phase 3 is required, not optional.

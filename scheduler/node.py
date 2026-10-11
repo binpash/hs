@@ -503,6 +503,14 @@ class ConcreteNode:
             self.trace_lines[start_parse:stop_parse], self.trace_ctx)
         self.update_rw_set(read_set, write_set)
 
+    def has_trace(self) -> bool:
+        """Whether this execution left a trace. strace creates its output file
+        before it starts the command, so a finished execution without one
+        means strace never ran: the command may not have run either, and its
+        empty rw-set must not be taken as "touched nothing"."""
+        self.gather_fs_actions()
+        return self.trace_fd is not None
+
     def get_rw_set(self):
         # if self.state in [NodeState.EXECUTING, NodeState.SPEC_EXECUTING]:
         #     self.gather_fs_actions()

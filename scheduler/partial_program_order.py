@@ -471,7 +471,18 @@ class PartialProgramOrder:
             node.reset_to_ready()
             node.transition_from_ready_to_unsafe()
             return
+        has_trace = node.has_trace()
         if node.is_executing():
+            if not has_trace:
+                # Nothing from this execution can be committed. Run the
+                # command unsafe instead (the shell runs it directly, as the
+                # frontier, so no trace is needed for its own result), and
+                # drop speculation, which assumed this execution's effects.
+                util.debug_log(f"{concrete_node_id} frontier has no trace (strace did not run) — discarding it, running it unsafe and resetting speculation")
+                node.reset_to_ready()
+                node.transition_from_ready_to_unsafe()
+                self.reset_speculation()
+                return
             node.commit_frontier_execution()
             self.current_loop_list = node.loop_list_context
             self.adjust_to_be_resolved_dict()
@@ -479,6 +490,17 @@ class PartialProgramOrder:
             if self.has_fs_deps(concrete_node_id):
                 node.reset_to_ready()
                 # otherwise it stays in ready state and waits to be scheduled by the scheduler
+                if has_pending_wait:
+                    node.start_executing(current_env)
+            elif not has_trace:
+                util.debug_log(f"{concrete_node_id} spec has no trace (strace did not run) — discarding it and resetting speculation")
+                # Reset this node before the rest: it is in spec_exec_order,
+                # so reset_speculation would reset it first and a second
+                # reset_to_ready would then fail its state assertion.
+                node.reset_to_ready(loop_list_context=self.current_loop_list)
+                self.reset_speculation()
+                # Run it again now if the shell is waiting for it; otherwise
+                # it is run when its wait arrives.
                 if has_pending_wait:
                     node.start_executing(current_env)
             else:

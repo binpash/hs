@@ -55,11 +55,44 @@
   run in nlp/1_1 missed 1 event (an unreadable path even after the retry) and
   was re-run.
 
-Known gaps, not part of phase 0:
-- fstrace's correctness harness fails on formatting differences against
-  strace output, not on missing events.
-- fd-based metadata writes (`fchmod`, `fchown`, `ftruncate`, `f*xattr`) are
-  not traced (strace's `%file` does not include them either).
+After phase 0 (2026-10-25, fstrace 1f6206b): `futimesat` is traced (it was
+misspelled `futimeat`); empty and NULL paths of the `*at` syscalls resolve to
+the dirfd's file (`AT_EMPTY_PATH`, `futimens`); `linkat` records its new name;
+`bpf_probe_read_user_str` returns 0 for `""`, so the BPF side now counts its
+NUL to keep `""` distinct from NULL. New test: `tests/short/test-empty-path.sh`.
+
+## Before phase 1
+
+In this order:
+
+1. **Make the correctness harness pass.** `tests/correctness` diffs fstrace's
+   syscall names against strace's, and fails only on formatting: fstrace's
+   `log for pid … tid …` lines, strace's `<... resumed>` and `--- SIG… ---`
+   lines. Filter those, so the suite is a regression check.
+2. **Benchmarks on 1f6206b.** More writes are now recorded (`futimens`,
+   `linkat`'s new name), so speculation may reset more often. Run the
+   six-benchmark sample, then the full list, which has never run with
+   phase 0; it is also phase 1's performance baseline.
+3. **fd-only metadata writes.** `fchmod`, `fchown`, `ftruncate`, `fallocate`,
+   `fsetxattr`, `fremovexattr`, and `ioctl` `FS_IOC_SETFLAGS`/`FSSETXATTR`
+   (chattr) are not traced. Each writes the file its fd refers to
+   (`resolve_at` with a NULL path). Matters when the fd was not opened for
+   writing. strace's `%file` does not include them either.
+4. **Symlinks are not followed** (confirmed): fstrace records the path as
+   given, and the scheduler does not resolve it. `cat link` records only
+   `link`, not its target, so a speculative command writing the target does
+   not conflict with it; writes through a symlinked directory likewise.
+   Resolving in userspace afterwards races with the commands that change the
+   links; the robust fix takes the resolved path from the kernel where the
+   file is opened. Needs a design decision.
+5. **`/proc/self/fd/N`, `/dev/fd/N`, `/proc/self/cwd`** are recorded literally,
+   under `/proc`, which the scheduler ignores. Same family as 4: glibc's
+   `fchmodat` fallback and the `O_TMPFILE` + `linkat` idiom use them.
+
+Not planned: the x86-64-only syscalls commented out in `dep_tracer.rs`
+(`stat`, `chmod`, `unlink`, …), unless fstrace has to run on x86-64.
+Housekeeping: push fstrace `rust` and the hs branches; move Docker's storage
+off `/home` (each suite image is ~7 GB of 40 GB).
 
 For phases 1 and 3: lost events are now per tracer and become per slot; and
 commands whose processes outlive their tracer are routine, so the slot

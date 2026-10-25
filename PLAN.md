@@ -65,7 +65,7 @@ NUL to keep `""` distinct from NULL. New test: `tests/short/test-empty-path.sh`.
 
 In this order:
 
-1. **Make the correctness harness pass.** `tests/correctness` diffs fstrace's
+1. **Make the correctness harness pass.** *Done (bb51f48).* `tests/correctness` diffs fstrace's
    syscall names against strace's, and fails only on formatting: fstrace's
    `log for pid … tid …` lines, strace's `<... resumed>` and `--- SIG… ---`
    lines. Filter those, so the suite is a regression check.
@@ -73,7 +73,7 @@ In this order:
    `linkat`'s new name), so speculation may reset more often. Run the
    six-benchmark sample, then the full list, which has never run with
    phase 0; it is also phase 1's performance baseline.
-3. **fd-only metadata writes.** `fchmod`, `fchown`, `ftruncate`, `fallocate`,
+3. **fd-only metadata writes.** *Done (e477a0b; test `tests/short/test-fd-write.sh`).* `fchmod`, `fchown`, `ftruncate`, `fallocate`,
    `fsetxattr`, `fremovexattr`, and `ioctl` `FS_IOC_SETFLAGS`/`FSSETXATTR`
    (chattr) are not traced. Each writes the file its fd refers to
    (`resolve_at` with a NULL path). Matters when the fd was not opened for

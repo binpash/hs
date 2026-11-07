@@ -78,14 +78,16 @@ In this order:
    (chattr) are not traced. Each writes the file its fd refers to
    (`resolve_at` with a NULL path). Matters when the fd was not opened for
    writing. strace's `%file` does not include them either.
-4. **Symlinks are not followed** (confirmed): fstrace records the path as
+4. **Symlinks are not followed** (confirmed). *Skipped (2026-11-07): resolving in
+   the kernel (`fentry` + `bpf_d_path`) adds too much to fstrace; a known gap.* fstrace records the path as
    given, and the scheduler does not resolve it. `cat link` records only
    `link`, not its target, so a speculative command writing the target does
    not conflict with it; writes through a symlinked directory likewise.
    Resolving in userspace afterwards races with the commands that change the
    links; the robust fix takes the resolved path from the kernel where the
    file is opened. Needs a design decision.
-5. **`/proc/self/fd/N`, `/dev/fd/N`, `/proc/self/cwd`** are recorded literally,
+5. **`/proc/self/fd/N`, `/dev/fd/N`, `/proc/self/cwd`** *Done (59a58d1), in
+   userspace from the fd tables and cwds; test `tests/short/test-proc-fd.sh`.* are recorded literally,
    under `/proc`, which the scheduler ignores. Same family as 4: glibc's
    `fchmodat` fallback and the `O_TMPFILE` + `linkat` idiom use them.
 

@@ -121,13 +121,18 @@ docker rm -f "$container_name" 2>/dev/null
 # limit. A container's limits come from the daemon, not the calling shell, so
 # ask docker for it directly instead of raising the host shell's limit under
 # sudo as before. No sudo needed: the caller only needs to be in the docker group.
+#
+# Mount nothing under /usr (or any other top-level directory): try overlays
+# each top-level directory, and one with a mount nested inside falls back to a
+# mergerfs FUSE daemon, through which every access in the sandbox then goes
+# (~40 ms per command for /usr; /etc already pays this for Docker's
+# /etc/hosts, /etc/hostname and /etc/resolv.conf). fstrace needs no kernel
+# headers or modules: it reads /sys/kernel/btf.
 docker run --ulimit memlock=-1:-1 \
     --name $container_name --privileged --pid=host --net=host --cgroupns=host \
     -v $resources_host:/hs-inputs:ro \
     -v "$data_dir/tmp:/tmp" \
     -e "HS_RUN_ID=$run_id" -e "HS_KEEP=$KEEP" \
-    -v /lib/modules:/lib/modules:ro \
-    -v /usr/src:/usr/src:ro \
     -v /sys/kernel/tracing:/sys/kernel/tracing:rw \
     -v /sys/fs/bpf:/sys/fs/bpf \
     hs/$benchmark_name \

@@ -118,6 +118,29 @@ process removed from pid_set cannot reach the next command today, but one
 that forks at the wrong moment could), growing the pool, a daemon that dies,
 and hs starting the daemon (phase 4).
 
+## Phases 2-5 (2026-11-10, fstrace `daemon` d96e2b0, hs ebc222f)
+
+- 2: the client is `fstrace --socket` (phase 1); no further changes needed
+  for run_command.sh.
+- 3: slot generations (BPF drops a stale process's events and removes it),
+  a pool growing from --slots to --max-slots (48) then queueing, SIGTERM
+  shutdown, parallel slot setup (16 slots: 74 ms); a panic fails one trace
+  instead of aborting the daemon; suppressed leftover processes are not
+  missed.
+- 4: hs starts the daemon after loading the programs and stops it at exit;
+  run_command.sh passes --socket; HS_FSTRACE_DAEMON=0 opts out. Fixed a hang:
+  cleanup_server's bare `wait` waited for the daemon.
+- 5: fstrace's tests standalone and through a daemon; test-daemon.sh (exit
+  statuses, 100 commands in a row, more commands than slots, growth,
+  leftovers, generations via bpftool, killed client, SIGTERM); hs's
+  test_orch.sh 40/40 with and without the daemon; micro/100echos2 and 12
+  wicked scripts PASS: 263 s total with the daemon, 287 s standalone, 356 s
+  strace-baseline (fstrace-perf PERF.md step 7).
+
+Not done: killing the daemon mid-run under hs (covered in fstrace's tests:
+the client fails without a missed count); the full benchmark list (needs a
+bigger machine).
+
 For phases 1 and 3: lost events are now per tracer and become per slot; and
 commands whose processes outlive their tracer are routine, so the slot
 generation number in phase 3 is required, not optional.

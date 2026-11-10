@@ -448,8 +448,9 @@ cleanup_server() {
         msg="Done"
         daemon_response=$(pash_spec_communicate_scheduler "$msg")
         ## Job-control notices ("Terminated", ...) are hs's noise, not the
-        ## script's; keep them on the internal stream.
-        wait >&"$HS_INTERNAL_LOG_FD" 2>&"$HS_INTERNAL_LOG_FD"
+        ## script's; keep them on the internal stream. Only the scheduler: the
+        ## fstrace daemon (step 6b) runs until hs stops it after this.
+        wait "$daemon_pid" >&"$HS_INTERNAL_LOG_FD" 2>&"$HS_INTERNAL_LOG_FD"
     fi
 }
 
@@ -533,6 +534,32 @@ if [ "${HS_FSTRACE_PRELOADED:-0}" != 1 ] && [ "$(id -u)" = 0 ] && command -v fst
     fi
 fi
 
+## 6b. Start the fstrace daemon (deps/fstrace/src/daemon.rs): one tracer for
+## the whole run, whose ring buffers are set up once, so that a command costs a
+## few ms of tracing instead of a standalone fstrace's ~100 ms of map updates.
+## run_command.sh passes --socket "$HS_FSTRACE_SOCKET" when it is set; without
+## it (the daemon did not start, HS_FSTRACE_DAEMON=0, not root) every command
+## runs its own fstrace as before. Its log goes to the internal stream.
+hs_fstrace_daemon_pid=
+unset HS_FSTRACE_SOCKET
+if [ "${HS_FSTRACE_DAEMON:-1}" != 0 ] && [ "$(id -u)" = 0 ] &&
+    { [ "$hs_fstrace_installed" = 1 ] || [ "${HS_FSTRACE_PRELOADED:-0}" = 1 ]; }; then
+    hs_fstrace_socket="${PASH_TMP_PREFIX}/fstrace.sock"
+    fstrace daemon --socket "$hs_fstrace_socket" >&"$HS_INTERNAL_LOG_FD" 2>&"$HS_INTERNAL_LOG_FD" &
+    hs_fstrace_daemon_pid=$!
+    for _ in $(seq 100); do
+        [ -S "$hs_fstrace_socket" ] || ! kill -0 "$hs_fstrace_daemon_pid" 2>/dev/null && break
+        sleep 0.05
+    done
+    if [ -S "$hs_fstrace_socket" ]; then
+        export HS_FSTRACE_SOCKET="$hs_fstrace_socket"
+    else
+        echo "hs: the fstrace daemon did not start; tracing each command separately" >&2
+        kill "$hs_fstrace_daemon_pid" 2>/dev/null
+        hs_fstrace_daemon_pid=
+    fi
+fi
+
 ## 7. Start the scheduler server
 start_server "${server_args[@]}"
 
@@ -572,6 +599,12 @@ if [ "$PASH_DEBUG_LEVEL" -le 1 ]; then
     ## Sandboxes live outside PASH_TMP_PREFIX (see HS_SANDBOX_BASE above) and
     ## can be disk-backed, so leaking them across runs is not an option.
     rm -rf "${HS_SANDBOX_BASE}/$(basename "${PASH_SPEC_TMP_PREFIX}")" 2>&"$HS_INTERNAL_LOG_FD"
+fi
+
+## Stop the fstrace daemon (step 6b): it takes its slots out of the maps.
+if [ -n "$hs_fstrace_daemon_pid" ]; then
+    kill -TERM "$hs_fstrace_daemon_pid" 2>/dev/null
+    wait "$hs_fstrace_daemon_pid" 2>/dev/null
 fi
 
 ## Detach the eBPF programs loaded in step 6.

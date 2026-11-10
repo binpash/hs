@@ -87,7 +87,11 @@ TRY_PASSTHROUGH_BINDS="$TRY_PASSTHROUGH_BINDS -B $SANDBOX_BASE:$SANDBOX_BASE"
 # program's own file effects are recorded. The path is a shared constant with
 # FSTRACE_EXEC_MARKER in fstrace's BPF (deps/fstrace/src/bpf/hs_trace.bpf.c).
 EXEC_MARKER="/var/fstrace/initialized"
-fstrace --mode both \
+# HS_FSTRACE_SOCKET (set by hs when its fstrace daemon is up): trace through
+# the daemon, which costs a few ms per command instead of ~100 ms of a
+# standalone fstrace setting up its ring buffer. Same flags, outputs and exit
+# status either way.
+fstrace ${HS_FSTRACE_SOCKET:+--socket "$HS_FSTRACE_SOCKET"} --mode both \
     --exec-marker \
     --trace-file "${TRACE_FILE}" \
     --dep-file /dev/null \

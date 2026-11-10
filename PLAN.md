@@ -96,6 +96,28 @@ Not planned: the x86-64-only syscalls commented out in `dep_tracer.rs`
 Housekeeping: push fstrace `rust` and the hs branches; move Docker's storage
 off `/home` (each suite image is ~7 GB of 40 GB).
 
+## Phase 1 (2026-11-10, fstrace `daemon` 9439fab, 0d282d6)
+
+Done, with a minimal phase 2 client so it can be tested.
+
+- 9439fab: the global state (`CTXT`, `SETS`, `LOGS`, stream outputs) is one
+  `Trace`, owned by the thread processing its events.
+- 0d282d6: `fstrace daemon --socket PATH --slots N` and
+  `fstrace --socket PATH [usual flags] -- cmd`. Slot keys have bit 30 set, so
+  they never equal a pid and the BPF programs are unchanged; one thread per
+  slot. The client passes the outputs' fds (SCM_RIGHTS); the daemon traces
+  only the client's child (SO_PEERCRED). Processes still running when the
+  command exits are removed from pid_set and counted as missed; a killed
+  client frees its slot.
+- Per command: fstrace ~110 ms standalone, ~5-10 ms through the daemon; with
+  try 251-266 ms -> 146-154 ms. `tests/short/test-daemon.sh`.
+
+Left for phases 2-4: the full client (anything else today's fstrace does
+that the client does not), a slot generation number (phase 3: a leftover
+process removed from pid_set cannot reach the next command today, but one
+that forks at the wrong moment could), growing the pool, a daemon that dies,
+and hs starting the daemon (phase 4).
+
 For phases 1 and 3: lost events are now per tracer and become per slot; and
 commands whose processes outlive their tracer are routine, so the slot
 generation number in phase 3 is required, not optional.

@@ -18,7 +18,10 @@ if [ -e "$out" ]; then
     exit 0
 fi
 mkdir -p "$(dirname "$out")"
-if ! wget -q --show-progress --progress=bar:force:noscroll -c \
+# --no-check-certificate: some input hosts serve expired certificates (the
+# Brown Gutenberg mirror's expired in December 2026). The inputs are public
+# data, and the benchmarks compare hs's output with sh's on the same files.
+if ! wget -q --show-progress --progress=bar:force:noscroll -c --no-check-certificate \
         --timeout=60 --tries=5 --waitretry=5 "$@" -O "$out.partial" "$url"; then
     echo "fetch_one.sh: downloading $url failed" >&2
     exit 1

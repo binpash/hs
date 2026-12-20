@@ -18,6 +18,8 @@
 # A file that still fails after the retries is named, and the exit status is
 # nonzero.
 #
+# Certificates are not checked, as in fetch_one.sh (expired ones on input hosts).
+#
 # xargs -P is a GNU/BSD extension, but every image here is Debian.
 dir=$1
 jobs=${2:-16}
@@ -43,7 +45,7 @@ tty=0; [ -t 1 ] && tty=1
 grep . "$urls" \
     | xargs -P "$jobs" -n 1 sh -c \
         'f=${1##*/}
-         if wget -q -c --timeout=60 --tries=5 --waitretry=5 -P "$0/.partial" "$1" && mv "$0/.partial/$f" "$0/$f"
+         if wget -q -c --no-check-certificate --timeout=60 --tries=5 --waitretry=5 -P "$0/.partial" "$1" && mv "$0/.partial/$f" "$0/$f"
          then echo ok; else echo "failed $1"; fi' "$dir" \
     | awk -v total="$total" -v tty="$tty" '
         $1 == "ok" { n++ }

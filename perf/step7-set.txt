@@ -1,0 +1,13 @@
+micro/100echos2
+wicked_cool_shell_scripts/27
+wicked_cool_shell_scripts/28
+wicked_cool_shell_scripts/29
+wicked_cool_shell_scripts/35
+wicked_cool_shell_scripts/40
+wicked_cool_shell_scripts/42
+wicked_cool_shell_scripts/43
+wicked_cool_shell_scripts/48
+wicked_cool_shell_scripts/50
+wicked_cool_shell_scripts/51
+wicked_cool_shell_scripts/52
+wicked_cool_shell_scripts/102

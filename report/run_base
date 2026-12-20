@@ -128,11 +128,15 @@ docker rm -f "$container_name" 2>/dev/null
 # (~40 ms per command for /usr; /etc already pays this for Docker's
 # /etc/hosts, /etc/hostname and /etc/resolv.conf). fstrace needs no kernel
 # headers or modules: it reads /sys/kernel/btf.
+#
+# HS_FSTRACE_DAEMON=0 in our environment makes hs trace each command with its
+# own fstrace instead of its daemon, to compare the two on one image.
 docker run --ulimit memlock=-1:-1 \
     --name $container_name --privileged --pid=host --net=host --cgroupns=host \
     -v $resources_host:/hs-inputs:ro \
     -v "$data_dir/tmp:/tmp" \
     -e "HS_RUN_ID=$run_id" -e "HS_KEEP=$KEEP" \
+    ${HS_FSTRACE_DAEMON:+-e "HS_FSTRACE_DAEMON=$HS_FSTRACE_DAEMON"} \
     -v /sys/kernel/tracing:/sys/kernel/tracing:rw \
     -v /sys/fs/bpf:/sys/fs/bpf \
     hs/$benchmark_name \

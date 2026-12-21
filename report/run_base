@@ -131,12 +131,15 @@ docker rm -f "$container_name" 2>/dev/null
 #
 # HS_FSTRACE_DAEMON=0 in our environment makes hs trace each command with its
 # own fstrace instead of its daemon, to compare the two on one image.
+# HS_TRACE_RETRIES in our environment sets how many times hs reruns a command
+# whose trace failed before resetting speculation (default 2; 0 = no retries).
 docker run --ulimit memlock=-1:-1 \
     --name $container_name --privileged --pid=host --net=host --cgroupns=host \
     -v $resources_host:/hs-inputs:ro \
     -v "$data_dir/tmp:/tmp" \
     -e "HS_RUN_ID=$run_id" -e "HS_KEEP=$KEEP" \
     ${HS_FSTRACE_DAEMON:+-e "HS_FSTRACE_DAEMON=$HS_FSTRACE_DAEMON"} \
+    ${HS_TRACE_RETRIES:+-e "HS_TRACE_RETRIES=$HS_TRACE_RETRIES"} \
     -v /sys/kernel/tracing:/sys/kernel/tracing:rw \
     -v /sys/fs/bpf:/sys/fs/bpf \
     hs/$benchmark_name \

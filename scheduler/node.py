@@ -364,6 +364,9 @@ class ConcreteNode:
         self.spec_pre_env = spec_pre_env
         self.loop_list_context = loop_list_context
         self.init_loop_list_context = loop_list_context
+        # Runs discarded because only their trace failed (see
+        # config.TRACE_RETRIES); kept across resets.
+        self.trace_retries = 0
         self._reset_stream_state()
 
     def __str__(self):

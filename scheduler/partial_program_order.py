@@ -1,6 +1,7 @@
 from node import NodeId, Node, CFGEdgeType, ConcreteNodeId, ConcreteNode, HSProg, HSBasicBlock, HSLoopListContext, loop_iters_do_action, get_loop_list_from_env
 import logging
 import util
+import config
 from executor import run_assignment_and_return_env_file
 
 PROG_LOG =  '[PROG_LOG] '
@@ -437,6 +438,18 @@ class PartialProgramOrder:
             env = run_assignment_and_return_env_file(assignment_node.cmd, env)
         return env
 
+    def retry_trace(self, node: ConcreteNode, why: str) -> bool:
+        """Whether to run a command again because its trace failed (`why`),
+        rather than give up on its trace. Counts the retry."""
+        if node.trace_retries >= config.TRACE_RETRIES:
+            util.debug_log(f"{node.cnid} {why}; no trace retries left "
+                           f"({node.trace_retries}/{config.TRACE_RETRIES})")
+            return False
+        node.trace_retries += 1
+        event_log(f"trace retry {node.cnid} "
+                  f"{node.trace_retries}/{config.TRACE_RETRIES}: {why}")
+        return True
+
     def reset_speculation(self):
         event_log("reset speculation")
         ## Signal every node first so their process groups shut down in
@@ -477,7 +490,18 @@ class PartialProgramOrder:
         # None: fstrace did not finish, so this execution's trace is not
         # complete and the command may not have run at all.
         missed = node.read_missed()
+        trace_failed = missed is None or missed > 0
+        why = ("has no missed-event count (fstrace did not finish)" if missed is None
+               else f"missed {missed} trace events")
         if node.is_executing():
+            # Its sandbox is not committed yet, so it can still be discarded
+            # and run again, which keeps speculation, instead of committing an
+            # incomplete trace (or running it unsafe) and resetting it.
+            if trace_failed and self.retry_trace(node, f"frontier {why}"):
+                node.reset_to_ready()
+                if has_pending_wait:
+                    node.start_executing(current_env)
+                return
             if missed is None:
                 # Nothing from this execution can be committed. Run the
                 # command unsafe instead (the shell runs it directly, as the
@@ -500,8 +524,17 @@ class PartialProgramOrder:
                 # otherwise it stays in ready state and waits to be scheduled by the scheduler
                 if has_pending_wait:
                     node.start_executing(current_env)
-            elif missed is None or missed > 0:
-                why = "has no missed-event count (fstrace did not finish)" if missed is None else f"missed {missed} trace events"
+            elif trace_failed and self.retry_trace(node, f"spec {why}"):
+                # Discard only this run. Later commands are not affected
+                # beyond what an fs conflict here would do: those checked
+                # against it are checked again against its next run (a new
+                # exec_id), and none commits before it does.
+                node.reset_to_ready(loop_list_context=self.current_loop_list)
+                # Run it again now if the shell is waiting for it; otherwise
+                # it stays ready in spec_exec_order and is speculated again.
+                if has_pending_wait:
+                    node.start_executing(current_env)
+            elif trace_failed:
                 util.debug_log(f"{concrete_node_id} spec {why} — discarding it and resetting speculation")
                 # Reset this node before the rest: it is in spec_exec_order,
                 # so reset_speculation would reset it first and a second

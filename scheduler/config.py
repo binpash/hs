@@ -32,6 +32,26 @@ PASH_SPEC_TMP_PREFIX = os.getenv('PASH_SPEC_TMP_PREFIX')
 
 SOCKET_BUF_SIZE = 8192
 
+## How many times a command is run again when only its trace failed (fstrace
+## missed events, or did not finish) before the scheduler gives up on tracing
+## it: a speculative command is then discarded along with all speculation, a
+## frontier one committed (or run unsafe) and speculation reset. A miss is rare
+## (~2% of commands on nlp) and seldom repeats, so a retry of that one command
+## is much cheaper than throwing away every speculative command. 0 restores the
+## reset on the first failure.
+def _trace_retries():
+    raw = os.getenv('HS_TRACE_RETRIES', '2')
+    try:
+        n = int(raw)
+        if n >= 0:
+            return n
+    except ValueError:
+        pass
+    logging.warning(f'HS_TRACE_RETRIES={raw!r} is not a count >= 0; using 2')
+    return 2
+
+TRACE_RETRIES = _trace_retries()
+
 SCHEDULER_SOCKET = os.getenv('PASH_SPEC_SCHEDULER_SOCKET')
 
 INSIGNIFICANT_VARS = {'PWD', 'OLDPWD', 'SHLVL', 'PASH_SPEC_TMP_PREFIX', 'PASH_SPEC_SCHEDULER_SOCKET', 'PASH_SPEC_TOP',
